@@ -1,7 +1,14 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { toast } from "react-fox-toast";
 import { Link } from "@tanstack/react-router";
+import axios from "axios";
+
+// Schemas and Services
+import { contactSchema } from "@/schemas/schemas";
+import { sendContactFn } from "@/services/api.service";
+import { zodToMessage } from "@/schemas/helper";
 
 // UIs
 import { Input } from "@/components/ui/input";
@@ -27,16 +34,7 @@ export default function ContactSection() {
     const updateField = (key: keyof typeof formData, value: string) =>
         setFormData((prev) => ({ ...prev, [key]: value }));
 
-    const handleSubmit = async (e: React.SubmitEvent) => {
-        e.preventDefault();
-        setIsSubmitting(true);
-
-        await new Promise((r) => setTimeout(r, 1500));
-
-        setIsSubmitting(false);
-        setSubmitted(true);
-        toast.success("Message sent successfully! We'll be in touch soon.");
-
+    const reset = () => {
         setFormData({
             name: "",
             email: "",
@@ -44,10 +42,41 @@ export default function ContactSection() {
             service: "",
             message: "",
         });
+    }
 
-        setTimeout(() => setSubmitted(false), 3000);
+    const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        setIsSubmitting(true);
+
+        try {
+            const parsed = contactSchema.safeParse(formData);
+            if (!parsed.success) {
+                toast.error(zodToMessage(parsed.error).toUpperCase());
+                return;
+            }
+            const res = await sendContactFn(parsed.data);
+            if (res?.ok) {
+                setSubmitted(true);
+                toast.success("Message sent successfully! We'll be in touch soon.");
+                reset();
+                return;
+            }
+            toast.error("Something went wrong sending your message.");
+        } catch (err: unknown) {
+            if (axios.isAxiosError(err)) {
+                const apiMsg =
+                    (err.response?.data as any)?.error?.message ||
+                    (err.response?.data as any)?.error ||
+                    err.message;
+                toast.error(typeof apiMsg === "string" ? apiMsg : "Failed to send. Please try again.");
+                return;
+            }
+            toast.error("Unexpected error. Please try again.");
+        } finally {
+            setSubmitted(false);
+            setIsSubmitting(false);
+        }
     };
-
     return (
         <section id="contact" className="relative py-20 overflow-hidden">
             {/* Accent glow */}
@@ -161,15 +190,15 @@ export default function ContactSection() {
                                 onChange={(e) => updateField("message", e.target.value)} className="resize-none" />
 
                             <Button type="submit" disabled={isSubmitting} className="py-6 w-full cursor-pointer">
-                                {isSubmitting ? (
-                                    <>
-                                        <Loader2 className="mr-2 size-5 animate-spin" />
-                                        Sending…
-                                    </>
-                                ) : submitted ? (
+                                {submitted ? (
                                     <>
                                         <CheckCircle className="mr-2 size-5" />
                                         Message Sent!
+                                    </>
+                                ) : isSubmitting ? (
+                                    <>
+                                        <Loader2 className="mr-2 size-5 animate-spin" />
+                                        Sending…
                                     </>
                                 ) : (
                                     <>

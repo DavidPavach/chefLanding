@@ -1,5 +1,8 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState } from 'react';
 import { motion } from 'framer-motion';
+import { toast } from 'react-fox-toast';
+import axios from 'axios';
 
 // UIs
 import { Input } from "@/components/ui/input";
@@ -7,8 +10,13 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 
+// Schemas and Services
+import { vacationSchema } from '@/schemas/schemas';
+import { zodToMessage } from '@/schemas/helper';
+import { sendVacationFn } from '@/services/api.service';
+
 // Icons
-import { MapPin, Calendar, Users, Search, Star, Plane, Send, CheckCircle } from 'lucide-react';
+import { MapPin, Calendar, Users, Search, Star, Plane, Send, CheckCircle, Loader2 } from 'lucide-react';
 
 const destinations = [
     {
@@ -102,6 +110,8 @@ const accommodations = [
 
 export default function Index() {
 
+    const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+    const [submitted, setSubmitted] = useState<boolean>(false);
     const [formData, setFormData] = useState({
         fullName: '',
         dateOfBirth: '',
@@ -110,28 +120,56 @@ export default function Index() {
         arrivalCity: '',
         departureDate: '',
         returnDate: '',
-        numberOfGuests: '',
+        numberOfGuests: '1',
         additionalInfo: ''
     });
-    const [submitted, setSubmitted] = useState(false);
 
-    const handleSubmit = (e: React.SubmitEvent) => {
+    const reset = () => {
+        setFormData({
+            fullName: "",
+            email: "",
+            arrivalCity: "",
+            phone: "",
+            dateOfBirth: "",
+            departureDate: "",
+            returnDate: "",
+            numberOfGuests: "1",
+            additionalInfo: "",
+        });
+    }
+
+    const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
         e.preventDefault();
-        setSubmitted(true);
-        setTimeout(() => {
+        setIsSubmitting(true);
+
+        try {
+            const parsed = vacationSchema.safeParse(formData);
+            if (!parsed.success) {
+                toast.error(zodToMessage(parsed.error).toUpperCase());
+                return;
+            }
+            const res = await sendVacationFn(parsed.data);
+            if (res?.ok) {
+                setSubmitted(true);
+                toast.success("Vacation request sent successfully!");
+                reset()
+                return;
+            }
+            toast.error("Something went wrong sending your request.");
+        } catch (err: unknown) {
+            if (axios.isAxiosError(err)) {
+                const apiMsg =
+                    (err.response?.data as any)?.error?.message ||
+                    (err.response?.data as any)?.error ||
+                    err.message;
+                toast.error(typeof apiMsg === "string" ? apiMsg : "Failed to send. Please try again.");
+                return;
+            }
+            toast.error("Unexpected error. Please try again.");
+        } finally {
             setSubmitted(false);
-            setFormData({
-                fullName: '',
-                dateOfBirth: '',
-                email: '',
-                phone: '',
-                arrivalCity: '',
-                departureDate: '',
-                returnDate: '',
-                numberOfGuests: '',
-                additionalInfo: ''
-            });
-        }, 3000);
+            setIsSubmitting(false);
+        }
     };
 
     return (
@@ -340,8 +378,22 @@ export default function Index() {
                                 </div>
 
                                 <Button type="submit" className="bg-primary w-full h-12 font-semibold cursor-pointer">
-                                    <Send className="mr-2 size-5" />
-                                    Submit Booking Request
+                                    {submitted ? (
+                                        <>
+                                            <CheckCircle className="mr-2 size-5" />
+                                            Request Sent!
+                                        </>
+                                    ) : isSubmitting ? (
+                                        <>
+                                            <Loader2 className="mr-2 size-5 animate-spin" />
+                                            Submitting…
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Send className="mr-2 size-5" />
+                                            Submit Booking Request
+                                        </>
+                                    )}
                                 </Button>
                             </form>
                         )}

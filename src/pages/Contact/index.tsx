@@ -1,6 +1,13 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import axios from 'axios';
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { toast } from 'react-fox-toast';
+
+// Schemas and Services
+import { zodToMessage } from '@/schemas/helper';
+import { contactSchema } from '@/schemas/schemas';
+import { sendContactFn } from '@/services/api.service';
 
 // UIs
 import { Input } from "@/components/ui/input";
@@ -24,25 +31,49 @@ export default function Index() {
         message: ''
     });
 
-    const handleSubmit = async (e: React.SubmitEvent) => {
+    // Functions
+    const reset = () => {
+        setFormData({
+            name: "",
+            email: "",
+            phone: "",
+            service: "",
+            message: "",
+        });
+    }
+
+    const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
         e.preventDefault();
         setIsSubmitting(true);
 
-        await new Promise(resolve => setTimeout(resolve, 1500));
-
-        setIsSubmitting(false);
-        setSubmitted(true);
-        toast.success("Message sent successfully! We'll be in touch soon.");
-
-        setFormData({
-            name: '',
-            email: '',
-            phone: '',
-            service: '',
-            message: ''
-        });
-
-        setTimeout(() => setSubmitted(false), 3000);
+        try {
+            const parsed = contactSchema.safeParse(formData);
+            if (!parsed.success) {
+                toast.error(zodToMessage(parsed.error).toUpperCase());
+                return;
+            }
+            const res = await sendContactFn(parsed.data);
+            if (res?.ok) {
+                setSubmitted(true);
+                toast.success("Message sent successfully! We'll be in touch soon.");
+                reset();
+                return;
+            }
+            toast.error("Something went wrong sending your message.");
+        } catch (err: unknown) {
+            if (axios.isAxiosError(err)) {
+                const apiMsg =
+                    (err.response?.data as any)?.error?.message ||
+                    (err.response?.data as any)?.error ||
+                    err.message;
+                toast.error(typeof apiMsg === "string" ? apiMsg : "Failed to send. Please try again.");
+                return;
+            }
+            toast.error("Unexpected error. Please try again.");
+        } finally {
+            setSubmitted(false);
+            setIsSubmitting(false);
+        }
     };
 
     return (
@@ -211,15 +242,15 @@ export default function Index() {
 
                                 <Button type="submit" disabled={isSubmitting}
                                     className="bg-primary hover:bg-primary/90 py-4 md:py-5 xl:py-6 rounded-lg w-full font-medium text-primary-foreground transition-all">
-                                    {isSubmitting ? (
-                                        <>
-                                            <Loader2 className="mr-2 size-5 animate-spin" />
-                                            Sending...
-                                        </>
-                                    ) : submitted ? (
+                                    {submitted ? (
                                         <>
                                             <CheckCircle className="mr-2 size-5" />
                                             Message Sent!
+                                        </>
+                                    ) : isSubmitting ? (
+                                        <>
+                                            <Loader2 className="mr-2 size-5 animate-spin" />
+                                            Sending…
                                         </>
                                     ) : (
                                         <>
@@ -250,21 +281,24 @@ export default function Index() {
                                 title: "Live Chat",
                                 description:
                                     "Get instant answers from our support team during business hours.",
-                                action: "Start Chat"
+                                action: "Start Chat",
+                                url: ""
                             },
                             {
                                 icon: HeadphonesIcon,
                                 title: "Phone Support",
                                 description:
                                     "Call us directly for urgent inquiries and immediate assistance.",
-                                action: "Call Now"
+                                action: "Call Now",
+                                url: `tel:+13474546294`
                             },
                             {
                                 icon: Mail,
                                 title: "Email Support",
                                 description:
                                     "Send us detailed inquiries and we'll respond within 24 hours.",
-                                action: "Send Email"
+                                action: "Send Email",
+                                url: `mailto:contact@kjcsolution.net?subject=Inquiry&body=I%20am%20writing%20to%20inquire...`
                             }
                         ].map((method, index) => (
                             <motion.div key={index} initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }}
@@ -277,9 +311,9 @@ export default function Index() {
                                 <p className="mb-6 text-muted-foreground">
                                     {method.description}
                                 </p>
-                                <Button variant="outline" className="w-full">
+                                <a href={method.url} className="w-full">
                                     {method.action}
-                                </Button>
+                                </a>
                             </motion.div>
                         ))}
                     </div>
